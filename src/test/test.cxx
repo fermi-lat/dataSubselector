@@ -31,6 +31,7 @@
 #include "dataSubselector/BitMaskCut.h"
 #include "dataSubselector/Cuts.h"
 #include "dataSubselector/Gti.h"
+#include "dataSubselector/SkyConeCut.h"
 #include "dataSubselector/VersionCut.h"
 
 class DssTests : public CppUnit::TestFixture {
@@ -48,6 +49,7 @@ class DssTests : public CppUnit::TestFixture {
    CPPUNIT_TEST(cutsConstructor);
    CPPUNIT_TEST(test_SkyCone);
    CPPUNIT_TEST(test_DssFormatting);
+   CPPUNIT_TEST(test_SkyConeRoundTrip);
    CPPUNIT_TEST(test_removeRangeCuts);
    CPPUNIT_TEST(test_mergeRangeCuts);
    CPPUNIT_TEST(test_BitMaskCut);
@@ -72,6 +74,7 @@ public:
    void cutsConstructor();
    void test_SkyCone();
    void test_DssFormatting();
+   void test_SkyConeRoundTrip();
    void test_removeRangeCuts();
    void test_mergeRangeCuts();
    void test_BitMaskCut();
@@ -480,6 +483,64 @@ void DssTests::test_DssFormatting() {
    delete table2;
 
    CPPUNIT_ASSERT(!dataSubselector::Cuts::isTimeCut(cuts1[0]));
+}
+
+void DssTests::test_SkyConeRoundTrip() {
+   std::string testfile("dss_skycone.fits");
+   if (st_facilities::Util::fileExists(testfile)) {
+      std::remove(testfile.c_str());
+   }
+   tip::IFileSvc::instance().createFile(testfile, m_infile);
+
+   // Write the cuts to the test file and return the stored DSVAL1.
+   auto writeCuts = [&testfile](const dataSubselector::Cuts & cuts) {
+      tip::Table * table =
+         tip::IFileSvc::instance().editTable(testfile, "EVENTS");
+      cuts.writeDssKeywords(table->getHeader());
+      delete table;
+      const tip::Table * written =
+         tip::IFileSvc::instance().readTable(testfile, "EVENTS");
+      std::string value;
+      written->getHeader()["DSVAL1"].get(value);
+      delete written;
+      return value;
+   };
+
+   // Ordinary values keep their short form.  High-precision and
+   // near-seam cones must read back equal to the cone that was written.
+   double cones[][3] = {{83., 22., 20.},
+                        {123.456789012345, -18.765432109876, 7.12345678901234},
+                        {81.1234567890123, 1.234567890123, 5.25},
+                        {81.1234567890124, 1.234567890123, 5.25},
+                        {359.999999999999, 1e-12, 12.5}};
+   for (size_t i(0); i < sizeof(cones)/sizeof(cones[0]); i++) {
+      dataSubselector::Cuts cuts;
+      cuts.addSkyConeCut(cones[i][0], cones[i][1], cones[i][2]);
+      std::string value(writeCuts(cuts));
+      if (i == 0) {
+         CPPUNIT_ASSERT(value == "CIRCLE(83,22,20)");
+      }
+      dataSubselector::Cuts readBack(testfile, "EVENTS", false);
+      CPPUNIT_ASSERT(readBack == cuts);
+   }
+
+   // A Galactic cone is written as RA/Dec and must also read back equal.
+   dataSubselector::Cuts galactic;
+   galactic.addCut(dataSubselector::SkyConeCut("POS(GLON,GLAT)", "deg",
+                                               "CIRCLE(184.5575,-5.7843,3)"));
+   writeCuts(galactic);
+   dataSubselector::Cuts galacticReadBack(testfile, "EVENTS", false);
+   CPPUNIT_ASSERT(galacticReadBack == galactic);
+
+   // An exact form longer than the 68 characters of a FITS string
+   // value falls back to ten digits instead of being truncated.
+   dataSubselector::Cuts longCone;
+   longCone.addSkyConeCut(123.45678901234567, -0.012345678901234567,
+                          0.012345678901234567);
+   std::string value(writeCuts(longCone));
+   CPPUNIT_ASSERT(value == "CIRCLE(123.456789,-0.0123456789,0.0123456789)");
+   dataSubselector::Cuts longReadBack(testfile, "EVENTS", false);
+   CPPUNIT_ASSERT(longReadBack.size() == 1);
 }
 
 void DssTests::test_removeRangeCuts() {

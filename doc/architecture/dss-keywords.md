@@ -38,7 +38,7 @@ exposure maps, the `SPECTRUM` HDU of PHA files, `RATE` of light curves,
 |------------------|----------|----------|----------|----------|
 | `RangeCut` (`"range"`) | `ENERGY`, `ZENITH_ANGLE`, `CALIB_VERSION[1]`, … | as given (`MeV`, `deg`, `s`, `dimensionless`) | `min:max`, `min:` (MINONLY) or `:max` (MAXONLY). Written with 20 significant digits. | — |
 | `GtiCut` (`"GTI"`) | `TIME` | `s` | `TABLE` | `:GTI` |
-| `SkyConeCut` (`"SkyCone"`) | `POS(RA,DEC)` | `deg` | `CIRCLE(ra,dec,radius)` (10 significant digits) | — |
+| `SkyConeCut` (`"SkyCone"`) | `POS(RA,DEC)` | `deg` | `CIRCLE(ra,dec,radius)`: the stored RA/Dec and radius, each with the fewest digits (10 to 17) that read back exactly; ten digits if that would exceed the 68-character FITS string limit | — |
 | `BitMaskCut` (`"bit_mask"`), Pass 8 and later | `BIT_MASK(EVENT_CLASS,128,P8R3)` — the **mask** value, then `PASS_VER` | `DIMENSIONLESS` | `1:1` | — |
 | `BitMaskCut`, pre-Pass 8 (`PASS_VER` ∈ `""`, `NONE`, `P6`, `P7V6`, `P7REP`, `P8R0`) | `BIT_MASK(EVENT_CLASS,2,P7REP)` — the **bit position** | `DIMENSIONLESS` | `1:1` | — |
 | `VersionCut` (`"version"`) | `IRF_VERSION` | `DIMENSIONLESS` | IRF name, e.g. `P8R3_SOURCE_V3` | — |
@@ -144,10 +144,16 @@ can only narrow a range.
 | `CutBase::operator==` | Same `type()` and the subclass `equals()`: exact `double` comparison for ranges and cones; for `BitMaskCut`, column and mask only (`pass_ver` is **ignored**). `RangeCut` compares only the bound(s) that its interval type uses. |
 | Likelihood `AppHelpers::checkCuts(..., relyOnStreams=true)` | Compares the `writeCuts` text, which is **order-sensitive**. |
 
-Because `RangeCut` values are written with 20 digits and cones with 10, a
-cut round-trips through a FITS header to an equal value, so equality across
-files written by the same code is reliable. Hand-edited or
-differently-formatted DSS values may not compare equal.
+Because `RangeCut` values are written with 20 digits and cone values with
+enough digits to read back exactly, a cut round-trips through a FITS header
+to an equal value, so equality across files written by the same code is
+reliable. The exception is a cone whose exact form exceeds 68 characters
+(all three values need 16 or 17 digits, with a small declination or
+radius), which is written with ten digits. Centres converted from
+`POS(GLON,GLAT)` are usually written with 16 or 17 digits. Hand-edited or
+differently-formatted DSS values may not compare equal; this includes
+cones that older versions wrote with ten digits, compared with the same
+cone written by the current code.
 
 ## Multiple input files
 

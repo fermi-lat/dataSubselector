@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <sstream>
 #include <stdexcept>
 
@@ -17,6 +18,23 @@
 #include "tip/Table.h"
 
 #include "dataSubselector/SkyConeCut.h"
+
+namespace {
+
+/// Format x with the fewest significant digits, from 10 to 17, that
+/// std::atof reads back as exactly x.
+std::string formatExactly(double x) {
+   for (int precision(10); ; precision++) {
+      std::ostringstream formatted;
+      formatted << std::setprecision(precision) << x;
+      if (precision >= std::numeric_limits<double>::max_digits10 ||
+          std::atof(formatted.str().c_str()) == x) {
+         return formatted.str();
+      }
+   }
+}
+
+} // anonymous namespace
 
 namespace dataSubselector {
 
@@ -99,15 +117,19 @@ bool SkyConeCut::supercedes(const CutBase & cut) const {
 void SkyConeCut::getKeyValues(std::string & type, std::string & unit,
                               std::string & value, std::string & ref) const {
    (void)(ref);
-   std::ostringstream val;
-   val << std::setprecision(10);
-   val << "CIRCLE(" 
-       << m_coneCenter.ra() << "," 
-       << m_coneCenter.dec() << ","
-       << m_radius << ")";
+// Write the values that equals() compares, with enough digits to read
+// them back exactly. A FITS string keyword value holds at most 68
+// characters, so fall back to ten digits if the exact form is longer.
+   value = "CIRCLE(" + formatExactly(m_ra) + "," + formatExactly(m_dec)
+      + "," + formatExactly(m_radius) + ")";
+   if (value.size() > 68) {
+      std::ostringstream val;
+      val << std::setprecision(10);
+      val << "CIRCLE(" << m_ra << "," << m_dec << "," << m_radius << ")";
+      value = val.str();
+   }
    type = "POS(RA,DEC)";
    unit = "deg";
-   value = val.str();
 }
 
 bool SkyConeCut::accept(double ra, double dec) const {
